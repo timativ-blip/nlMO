@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import type { PdData } from '../data/media-types';
 import { buildMediaReport, mediaReportCsv, mediaReportSvg, mediaReportText, reportDate, reportDelta, reportWeekBefore, postCount, authorCount, type ReportRow } from '../data/media-report';
 import { SEASON_11 } from '../data/media-season';
+import type { CohortFilter } from '../data/media-season';
 import { fmtDate, fmtStamp, todayISO } from '../lib/date';
 import { go } from '../lib/router';
 import { Button, Empty, toast } from '../ui/kit';
@@ -27,11 +28,11 @@ async function savePng(svg: string, name: string) {
     saveBlob(blob, name);
   } finally { URL.revokeObjectURL(url); }
 }
-export default function MediaReport({ data, stale }: { data: PdData; stale: boolean }) {
+export default function MediaReport({ data, stale, cohort = 'all' }: { data: PdData; stale: boolean; cohort?: CohortFilter }) {
   const [to, setTo] = useState(() => reportDate(todayISO())), [comparison, setComparison] = useState('');
   const [q, setQ] = useState(''), [group, setGroup] = useState(''), [pngBusy, setPngBusy] = useState(false), [showText, setShowText] = useState(false);
   const compareTo = comparison || reportWeekBefore(to), valid = compareTo < to;
-  const report = useMemo(() => buildMediaReport({ ...data, sourceStatus: stale ? 'stale' : data.sourceStatus }, to, valid ? compareTo : reportWeekBefore(to)), [data, to, compareTo, stale, valid]);
+  const report = useMemo(() => buildMediaReport({ ...data, sourceStatus: stale ? 'stale' : data.sourceStatus }, to, valid ? compareTo : reportWeekBefore(to), cohort), [data, to, compareTo, stale, valid, cohort]);
   const postsFor = (row: ReportRow) => {
     const indices = new Set(row.authors.map(a => a.index));
     return data.posts.filter(p=>p[0]>=report.from&&p[0]<=report.to&&indices.has(p[4]));
@@ -72,7 +73,7 @@ export default function MediaReport({ data, stale }: { data: PdData; stale: bool
     </div>
     {report.outside.posts > 0 && <div className="callout"><Users size={20} /><span><b>Без подтверждённого округа: {authorCount(report.outside.writing)}, {postCount(report.outside.posts)}.</b><br />Они входят в общий итог выгрузки и показаны отдельно от округов. <button className="media-report-district" onClick={() => go('/media/loose')}>Проверить сопоставления →</button></span></div>}
     <div className="media-report-list-head"><div><h2>Именные списки</h2><p className="muted small">🟢 Есть посты · 🔴 Пока нет постов за выбранную часть сезона.</p></div><div className="row wrap"><MediaAuthorForm data={data} /><select className="select" aria-label="Округ в именном списке" value={group} onChange={e => setGroup(e.target.value)}><option value="">Все округа и штаб</option>{[...report.rows, report.outside].map(g => <option key={g.id} value={g.id}>{g.label}</option>)}</select><div className="search-input"><Search size={16} /><input className="input" aria-label="Найти автора в отчёте" placeholder="Имя, округ или контакт" value={q} onChange={e => setQ(e.target.value)} /></div></div></div>
-    {blocks.length ? blocks.map(g => <details key={g.id} className="card media-report-roster" open={query || group ? true : undefined}><summary><span><b>{g.label}</b>{g.contact && <span className="muted small">{g.contact}</span>}</span><span className="small muted">{g.id === 'none' ? `Пишет ${g.writing}` : `Пишет ${g.writing} из ${g.registered}`} · {postCount(g.posts)}</span></summary><ul>{g.shown.map(a => <li key={a.index}><span role="img" aria-label={a.posts ? 'Есть посты' : 'Нет постов'}>{a.posts ? '🟢' : '🔴'}</span><span className="grow">{a.name}{!a.registered && <small className="muted">Вне списка «Авторы»</small>}</span><span className="num">{a.posts}<small className="muted">{a.counted} зачтено</small></span></li>)}</ul></details>) : <div className="card"><Empty icon={Search} title="Авторов не нашли" text="Попробуйте другое имя или сбросьте фильтр округа." /></div>}
+    {blocks.length ? blocks.map(g => <details key={g.id} className="card media-report-roster" open={query || group ? true : undefined}><summary><span><b>{g.label}</b>{g.contact && <span className="muted small">{g.contact}</span>}</span><span className="small muted">{g.id === 'none' ? `Пишет ${g.writing}` : `Пишет ${g.writing} из ${g.registered}`} · {postCount(g.posts)}</span></summary><ul>{g.shown.map(a => <li key={a.index}><span role="img" aria-label={a.posts ? 'Есть посты' : 'Нет постов'}>{a.posts ? '🟢' : '🔴'}</span><span className="grow">{a.name}{a.cohort === 'youth' && <small className="muted">Молодёжка</small>}{!a.registered && <small className="muted">Вне списка «Авторы»</small>}</span><span className="num">{a.posts}<small className="muted">{a.counted} зачтено</small></span></li>)}</ul></details>) : <div className="card"><Empty icon={Search} title="Авторов не нашли" text="Попробуйте другое имя или сбросьте фильтр округа." /></div>}
     {showText && <div className="card"><label>Скопируйте отчёт вручную<textarea className="input" rows={12} readOnly value={text} onFocus={e => e.target.select()} /></label></div>}
   </div>;
 }

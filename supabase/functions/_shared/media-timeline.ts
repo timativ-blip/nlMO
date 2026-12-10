@@ -1,5 +1,7 @@
 // Shared by the website, media endpoint and Telegram digest. No browser-only dependencies.
 export type Src = 'vk' | 'tg' | 'youtube' | 'tiktok' | 'instagram' | 'other';
+export type AuthorCohort = 'adult' | 'youth';
+export type CohortFilter = 'all' | AuthorCohort;
 // [дата, заголовок, канал, источник, автор, баллы, вклад, просмотры, лайки, комм., репосты, избранное, url, засчитан, причина]
 export type Post = [string, string, string, Src, number, number, number, number, number, number, number, number, string, 0 | 1, string];
 export interface PdData {
@@ -10,7 +12,12 @@ export interface PdData {
   updated: string;
   workbookUrl?: string;
   sourceStatus?: 'ok' | 'stale';
-  roster?: { source: 'authors'; members: number[]; declared: Record<string, number>; contacts: Record<string, string>; aliases?: Record<string, number[]> };
+  roster?: { source: 'authors'; members: number[]; declared: Record<string, number>; contacts: Record<string, string>; aliases?: Record<string, number[]>; cohorts?: Record<number, AuthorCohort> };
+}
+
+export function authorCohort(data: PdData, index: number): AuthorCohort | 'unknown' {
+  if (!data.people[index] || data.people[index][1] === 'none') return 'unknown';
+  return data.roster?.cohorts?.[index] ?? 'adult';
 }
 
 export function isPdTimeline(value: unknown): value is PdData {
@@ -65,21 +72,23 @@ function postDate(value: string) {
 /** A: district/contact, B: declared size, D: current membership. Notes never add people. */
 export function buildAuthorRoster(text: string): PdData {
   const groups: PdData['groups'] = [], people: PdData['people'] = [];
-  const roster: NonNullable<PdData['roster']> = { source: 'authors', members: [], declared: {}, contacts: {}, aliases: {} };
-  let group = '';
+  const roster: NonNullable<PdData['roster']> = { source: 'authors', members: [], declared: {}, contacts: {}, aliases: {}, cohorts: {} };
+  let group = '', section: AuthorCohort = 'adult';
   const seen = new Set<string>();
   for (const row of parseCsv(text.replace(/^\uFEFF/, ''))) {
     const heading = (row[0] ?? '').trim();
     const district = heading.match(/^(11[89]|12\d)\s*округ/i);
     if (district || /^штаб(?:\s|$)/i.test(heading)) {
       group = district?.[1] ?? 'hq';
+      section = 'adult';
       if (groups.some(g => g.id === group)) throw new Error('Повторный блок округа в листе «Авторы».');
       groups.push({ id: group, num: district ? Number(group) : 0, name: districtNames[group] ?? 'Штаб' });
       const declared = Number((row[1] ?? '').replace(',', '.'));
       if ((row[1] ?? '').trim() && Number.isInteger(declared) && declared >= 0) roster.declared[group] = declared;
       const contact = heading.match(/@[a-zA-Z0-9_]+/);
       if (contact) roster.contacts[group] = contact[0];
-    } else if (heading) group = '';
+    } else if (/^молод[её]жка\s*$/i.test(heading) && group && group !== 'hq') section = 'youth';
+    else if (heading) group = '';
     const name = (row[3] ?? '').replace(/\s+/g, ' ').trim();
     if (!group || !/^[А-ЯЁа-яёA-Za-z][А-ЯЁа-яёA-Za-z .’'-]+$/.test(name) || name.split(' ').length < 2) continue;
     const key = group + ':' + normal(name);
@@ -87,6 +96,9 @@ export function buildAuthorRoster(text: string): PdData {
     seen.add(key);
     const index = people.push([name, group]) - 1;
     roster.members.push(index);
+    const cohort = normal(row[6] ?? '');
+    if (cohort && !['adult','взрослые','youth','молодежка'].includes(cohort)) throw new Error('Неизвестный состав автора в столбце G.');
+    roster.cohorts![index] = cohort ? (['youth','молодежка'].includes(cohort) ? 'youth' : 'adult') : section;
     // E: explicit source FIO aliases, one per line. F: optional exact channel names.
     const aliases = (row[4] ?? '').split(/[\r\n;]+/).map(normal).filter(Boolean);
     const channels = (row[5] ?? '').split(/[\r\n]+/).map(normal).filter(Boolean);

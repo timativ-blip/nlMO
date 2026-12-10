@@ -769,3 +769,39 @@ button.cal-heat-cell:disabled { cursor: default; }
 .mini-light.l-red { background: #fdf0ee; border-color: #f0c4bd; }
 .mini-light.l-yellow { background: #fdf7e8; border-color: #f0dfb0; }
 .mini-light:hover { border-color: var(--ink); }
+
+/* Shared editorial calendar: distinct days, readable in both themes. */
+.content-plan-heading { margin: 22px 0 18px; }
+.content-plan-toolbar h3 { min-width: 155px; text-align: center; margin: 0; }
+.content-plan-calendar { width: 100%; min-width: 980px; table-layout: fixed; border-collapse: collapse; }
+.content-plan-calendar th { padding: 13px 8px; background: var(--surface); border-bottom: 2px solid var(--border); font-size: 12px; font-weight: 650; }
+.content-plan-calendar td { height: 155px; padding: 0; vertical-align: top; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.content-plan-calendar td:last-child { border-right: 0; }
+.content-plan-calendar tbody tr:last-child td { border-bottom: 0; }
+.content-plan-calendar .outside-month { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.content-plan-calendar .outside-month .content-plan-day time { opacity: .5; }
+.content-plan-day { display: flex; gap: 6px; align-items: center; justify-content: space-between; padding: 9px 10px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--brand) 7%, var(--surface)); }
+.content-plan-day time { font-size: 13px; font-weight: 650; }
+.content-plan-day > button { display: grid; place-items: center; height: 25px; width: 25px; border: 1px solid var(--border); background: var(--surface); border-radius: 7px; color: var(--ink); cursor: pointer; }
+.content-plan-today .content-plan-day { box-shadow: inset 0 3px var(--brand); }
+.content-plan-day-posts { display: grid; gap: 7px; padding: 8px; }
+.content-plan-post { width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 10px; text-align: left; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--brand); border-radius: 9px; font: inherit; cursor: pointer; transition: transform 140ms ease, box-shadow 140ms ease; overflow-wrap: anywhere; }
+.content-plan-post:hover { transform: translateY(-1px); box-shadow: 0 4px 12px color-mix(in srgb, var(--ink) 10%, transparent); }
+.content-plan-post b { font-size: 13px; line-height: 1.45; font-weight: 600; }
+.content-plan-post small, .content-plan-post-meta { font-size: 11px; line-height: 1.4; color: var(--muted); }
+.content-plan-post-meta { display: flex; flex-wrap: wrap; gap: 5px; justify-content: space-between; }
+.content-status-in_progress { border-left-color: #b57b14; }
+.content-status-ready { border-left-color: #3889cc; }
+.content-status-published { border-left-color: #1c9577; }
+.content-plan-list { padding: 18px; }
+.content-plan-list-item { display: grid; grid-template-columns: 100px minmax(0,1fr); gap: 18px; margin: 10px 0; align-items: start; }
+.content-plan-list-item > time { padding-top: 12px; font-size: 13px; color: var(--muted); }
+.content-plan-editor { gap: 16px; }
+.content-plan-platforms { display: flex; flex-wrap: wrap; gap: 12px 18px; margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
+.content-plan-platforms legend { padding: 0 4px; font-size: 13px; }
+.content-plan-platforms label { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.content-plan-platforms input { accent-color: var(--brand); }
+.deputies-table td { max-width: 380px; overflow-wrap: anywhere; }
+.media-cohort-label { display: inline-block; margin-left: 7px; font-size: 11px; font-weight: 500; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .content-plan-post { transition: none; } .content-plan-post:hover { transform: none; } }
+@media (max-width: 640px) { .content-plan-list-item { grid-template-columns: 1fr; gap: 4px; } .content-plan-toolbar { gap: 8px; } .content-plan-toolbar h3 { min-width: 130px; } }
