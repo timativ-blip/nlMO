@@ -16,12 +16,13 @@ import PersonActivity from './PersonActivity';
 import { AddPersonButton, PersonAdminCard, Requests, usePendingRequests } from './TeamAdmin';
 import { DistrictCoordinator } from '../ui/DistrictCoordinator';
 import { useDistrictDirectory } from '../data/district-directory';
+import Deputies from './Deputies';
 
 export default function TeamPage({ route }: { route: Route }) {
   const [, sub, id] = route.parts;
   if (sub === 'people' && id) return <PersonPage id={id} />;
   if (sub === 'districts' && id) return <DistrictPage id={id} />;
-  const tab = sub === 'districts' ? 'districts' : sub === 'requests' ? 'requests' : 'people';
+  const tab = sub === 'deputies' ? 'deputies' : sub === 'districts' ? 'districts' : sub === 'requests' ? 'requests' : 'people';
   const me = useMe();
   const pending = usePendingRequests();
   const canApprove = me.role === 'head' || me.role === 'coordinator';
@@ -29,10 +30,10 @@ export default function TeamPage({ route }: { route: Route }) {
     <>
       <div className="page-head">
         <div className="grow"><h1>Команда</h1><div className="sub">Люди и команды округов Московской области</div></div>
-        <ContextBar showDistrict={false} />
+        {tab !== 'deputies' && <ContextBar showDistrict={false} />}
       </div>
-      <Tabs value={tab} onChange={(v) => go(`/team/${v}`)} tabs={[{ value: 'people', label: 'Люди' }, { value: 'districts', label: 'Округа' }, ...(canApprove ? [{ value: 'requests', label: pending.length ? `Заявки · ${pending.length}` : 'Заявки' }] : [])]} />
-      {tab === 'people' ? <People /> : tab === 'requests' && canApprove ? <Requests /> : <Districts />}
+      <Tabs value={tab} onChange={(v) => go(`/team/${v}`)} tabs={[{ value: 'people', label: 'Люди' }, { value: 'districts', label: 'Округа' }, { value: 'deputies', label: 'Наши депутаты' }, ...(canApprove ? [{ value: 'requests', label: pending.length ? `Заявки · ${pending.length}` : 'Заявки' }] : [])]} />
+      {tab === 'deputies' ? <Deputies /> : tab === 'people' ? <People /> : tab === 'requests' && canApprove ? <Requests /> : <Districts />}
     </>
   );
 }

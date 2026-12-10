@@ -13,11 +13,12 @@ import { openRecords, type RecordsSpec } from '../ui/global';
 import { publicationRecords } from '../ui/metricSources';
 import BriefsView from './Briefs';
 import MediaReport from './MediaReport';
+import ContentPlan from './ContentPlan';
 import { DEMO_MODE, getState, useAppState } from '../data/store';
 import { applyMediaMatches } from '../data/media-matches';
 import { MediaAssignments, MediaMatchForm } from './MediaAssignments';
 import { demoMedia } from '../data/demo-media';
-import { loadMediaTimeline, mediaMonth, mediaMonths, mediaSeasonTitle } from '../data/media-season';
+import { loadMediaTimeline, mediaMonth, mediaMonths, mediaSeasonTitle, authorCohort, type CohortFilter } from '../data/media-season';
 import { withDeadline } from '../lib/deadline';
 import { surnameFirst } from '../lib/names';
 import type { Channel, GroupRow, GroupsData, PdData, Post, Src } from '../data/media-types';
@@ -75,11 +76,13 @@ export function useJson<T>(name: string, everyMs: number) {
 interface Person { i: number; name: string; sourceName: string; g: string; pts: number; ptsOk: number; ptsBad: number; contrib: number; views: number; likes: number; posts: number; okPosts: number; bad: number; reasons: Map<string, number>; src: Partial<Record<Src, { pts: number; views: number; posts: number }>> }
 interface Group { id: string; num: number; label: string; roster: number; authors: number; pts: number; posts: number; views: number; mem: Person[] }
 
-export function compute(D: PdData, month: string) {
-  const P = D.posts.filter((p) => p[0].startsWith(month));
-  const people: Person[] = D.people.map(([name, g], i) => ({ i, name:surnameFirst(name), sourceName:name, g, pts: 0, ptsOk: 0, ptsBad: 0, contrib: 0, views: 0, likes: 0, posts: 0, okPosts: 0, bad: 0, reasons: new Map(), src: {} }));
+export function compute(D: PdData, month: string, cohort: CohortFilter = 'all') {
+  const included = (i: number) => cohort === 'all' || authorCohort(D, i) === cohort;
+  const P = D.posts.filter((p) => p[0].startsWith(month) && included(p[4]));
+  const people: Person[] = D.people.map(([name, g], i) => ({ i, name:surnameFirst(name), sourceName:name, g, pts: 0, ptsOk: 0, ptsBad: 0, contrib: 0, views: 0, likes: 0, posts: 0, okPosts: 0, bad: 0, reasons: new Map<string, number>(), src: {} })).filter(a => included(a.i));
+  const byIndex = new Map(people.map(a => [a.i, a]));
   for (const p of P) {
-    const a = people[p[4]];
+    const a = byIndex.get(p[4]);
     if (!a) continue;
     if (counted(p)) { a.ptsOk += p[5]; a.okPosts++; }
     else {
@@ -97,20 +100,22 @@ export function compute(D: PdData, month: string) {
     const sum = (k: 'pts' | 'posts' | 'views') => act.reduce((s, a) => s + a[k], 0);
     return { id: g.id, num: g.num, label: label(g.id), roster: g.id === 'none' ? act.length : mem.length, authors: act.length, pts: sum('pts'), posts: sum('posts'), views: sum('views'), mem };
   });
-  return { P, people, groups, label };
+  return { P, people, groups, label, cohort, data: D };
 }
 type Calc = ReturnType<typeof compute>;
 
 const SrcIcon = ({ s }: { s: Src }) => <span className={`src-ic src-${s}`} title={SRC_LABEL[s]}>{s === 'vk' ? 'VK' : s === 'tg' ? 'TG' : s === 'youtube' ? 'YT' : s === 'tiktok' ? 'TT' : s === 'instagram' ? 'IG' : '•'}</span>;
 
-type View = 'report' | 'brief' | 'dash' | 'okr' | 'aut' | 'loose' | 'idle' | 'groups';
+type View = 'report' | 'brief' | 'dash' | 'okr' | 'aut' | 'loose' | 'idle' | 'groups' | 'regional-plan' | 'lev-plan';
 export default function MediaPage({ route }: { route: Route }) {
   const view = (route.parts[1] as View) || 'report';
+  const isPlan = view === 'regional-plan' || view === 'lev-plan';
   const pd = useJson<PdData>('media-pd', 60000);
   const months = useMemo(() => (pd.data ? mediaMonths(pd.data) : []), [pd.data]);
   const [selectedMonth, setMonth] = useState(route.query.get('month') ?? '');
+  const [cohort, setCohort] = useState<CohortFilter>('all');
   const month = mediaMonth(months, selectedMonth);
-  const A = useMemo(() => (pd.data && month ? compute(pd.data, month) : null), [pd.data, month]);
+  const A = useMemo(() => (pd.data && month ? compute(pd.data, month, cohort) : null), [pd.data, month, cohort]);
   const [sheet, setSheet] = useState<{ t: 'g' | 'p' | 'about'; id: string }[]>([]);
   const open = (t: 'g' | 'p' | 'about', id: string, push = false) => setSheet((s) => (push ? [...s, { t, id }] : [{ t, id }]));
   useEffect(() => setSheet([]), [view]);
@@ -130,23 +135,24 @@ export default function MediaPage({ route }: { route: Route }) {
     <>
       <div className="page-head">
         <div className="grow"><h1>Медиа</h1><div className="sub">«Пиши-Делись» по округам 118–129 и активность партийных групп</div></div>
-        {view !== 'report' && view !== 'groups' && view !== 'brief' && month && (
+        {!isPlan && view !== 'report' && view !== 'groups' && view !== 'brief' && month && (
           <div className="month-switch">
             <Button size="sm" iconOnly icon={ChevronLeft} aria-label="Предыдущий месяц" disabled={mi <= 0} onClick={() => setMonth(months[mi - 1])} />
             <span className="pill" aria-live="polite">{pd.data && mediaSeasonTitle(pd.data, month)}</span>
             <Button size="sm" iconOnly icon={ChevronRight} aria-label="Следующий месяц" disabled={mi >= months.length - 1} onClick={() => setMonth(months[mi + 1])} />
           </div>
         )}
-        <Button size="sm" icon={Info} onClick={() => open('about', '')}>О рейтинге</Button>
+        {!isPlan && <Button size="sm" icon={Info} onClick={() => open('about', '')}>О рейтинге</Button>}
       </div>
-      <Tabs value={view} onChange={(v) => go(`/media/${v}`)} tabs={[{ value: 'report', label: 'Отчёт сезона' }, { value: 'brief', label: 'Что публикуем' }, { value: 'dash', label: 'Дашборд' }, { value: 'okr', label: 'Округа' }, { value: 'aut', label: 'Авторы' }, { value: 'loose', label: 'Без округа' }, { value: 'idle', label: 'Не пишут' }, { value: 'groups', label: 'Группы ВК и ТГ' }]} />
-      {view === 'brief' ? <BriefsView /> : view === 'groups' ? <GroupsView pd={pd.data} /> : pd.error && !pd.data ? (
+      <Tabs value={view} onChange={(v) => go(`/media/${v}`)} tabs={[{ value: 'report', label: 'Отчёт сезона' }, { value: 'regional-plan', label: 'Контент-план региона' }, { value: 'lev-plan', label: 'Контент-план Льва Закирова' }, { value: 'brief', label: 'Что публикуем' }, { value: 'dash', label: 'Дашборд' }, { value: 'okr', label: 'Округа' }, { value: 'aut', label: 'Авторы' }, { value: 'loose', label: 'Без округа' }, { value: 'idle', label: 'Не пишут' }, { value: 'groups', label: 'Группы ВК и ТГ' }]} />
+      {!isPlan && !['brief', 'groups'].includes(view) && <div className="toolbar"><Segmented label="Состав авторов" value={cohort} onChange={setCohort} options={[{ value: 'all', label: 'Весь состав' }, { value: 'adult', label: 'Взрослые' }, { value: 'youth', label: 'Молодёжка' }]}/><span className="small muted">Молодёжка входит в общий итог своего округа.</span></div>}
+      {isPlan ? <ContentPlan key={view} plan={view === 'lev-plan' ? 'lev' : 'regional'}/> : view === 'brief' ? <BriefsView /> : view === 'groups' ? <GroupsView pd={pd.data} /> : pd.error && !pd.data ? (
         <div className="card"><Empty icon={Info} title="Не удалось загрузить данные «Пиши-Делись»" text="Таблица сезона или лист «Авторы» сейчас недоступны. Обновите страницу через пару минут." /></div>
       ) : !A ? <div className="map-skel" style={{ height: 320 }} /> : (
         <>
           {pd.error && <div className="callout danger" role="status" style={{ marginBottom: 14 }}>Не удалось обновить данные. Показана последняя полученная выгрузка; повторим загрузку через минуту.</div>}
           {view !== 'report' && <Ticker A={A} month={month} />}
-          {view === 'report' && pd.data && <MediaReport data={pd.data} stale={pd.error} />}
+          {view === 'report' && pd.data && <MediaReport data={pd.data} stale={pd.error} cohort={cohort} />}
           {view === 'dash' && pd.data && <DashView A={A} D={pd.data} month={month} months={months} open={open} />}
           {view === 'okr' && <OkrView A={A} open={open} />}
           {view === 'aut' && <AutView A={A} open={open} />}
@@ -331,7 +337,7 @@ function GroupSheet({ A, id, open }: { A: Calc; id: string; open: Opener }) {
   );
 }
 function PersonSheet({ A, i, open }: { A: Calc; i: number; open: Opener }) {
-  const a = A.people[i];
+  const a = A.people.find(person => person.i === i);
   if (!a) return <Empty icon={Info} title="Нет данных" />;
   const mine = A.P.filter((p) => p[4] === i).sort((x, y) => (y[0] > x[0] ? 1 : y[0] < x[0] ? -1 : y[5] - x[5]));
   const place = A.people.filter((x) => x.posts > 0).sort((x, y) => y.pts - x.pts).indexOf(a) + 1;
@@ -340,7 +346,7 @@ function PersonSheet({ A, i, open }: { A: Calc; i: number; open: Opener }) {
   return (
     <>
       <h1 style={{ fontSize: 30 }}>{a.name}</h1>
-      {a.g === 'none' && <MediaMatchForm key={a.sourceName} sourceName={a.sourceName} onSaved={(group) => open('g', group)} />}
+      {a.g === 'none' && <MediaMatchForm key={a.sourceName} sourceName={a.sourceName} data={A.data} onSaved={(group) => open('g', group)} />}
       <div className="row wrap" style={{ marginTop: 10 }}><button className="pill" onClick={() => open('g', a.g, true)}>{A.label(a.g)}</button>{place > 0 && <span className="pill pill-ink">{place} место в области</span>}</div>
       <div className="mstats"><Stat v={fmt(a.pts)} t={a.bad ? 'баллов с невыполненными' : 'баллов'} />{a.bad > 0 && <Stat v={fmt(a.ptsOk)} t="баллов без них" />}<Stat v={fmt(a.posts)} t={posts_(a.posts)} /><Stat v={fmt(a.views)} t="просмотров" /><Stat v={fmt(a.likes)} t="лайков" /></div>
       {a.bad > 0 && <div className="callout danger" style={{ marginBottom: 12 }}><span><b>Не выполнены условия в {a.bad} {posts_(a.bad)} · {fmt(a.ptsBad)} б.</b><br />{[...a.reasons].map(([k, n]) => `${k} — ${n}`).join('; ')}</span></div>}
@@ -441,7 +447,7 @@ function GroupsView({ pd }: { pd: PdData | null }) {
 const SRC_COLOR: Record<Src, string> = { vk: '#2c76e6', tg: '#229ed9', youtube: '#e53935', tiktok: '#121514', instagram: '#c13584', other: '#8a918e' };
 function DashView({ A, D, month, months, open }: { A: Calc; D: PdData; month: string; months: string[]; open: Opener }) {
   const prevM = months[months.indexOf(month) - 1];
-  const B = useMemo(() => (prevM ? compute(D, prevM) : null), [D, prevM]);
+  const B = useMemo(() => (prevM ? compute(D, prevM, A.cohort) : null), [D, prevM, A.cohort]);
   const G = useJson<GroupsData>('media-groups', 5 * 60000);
   const sum = (C: Calc) => {
     const act = C.people.filter((a) => a.posts > 0);
